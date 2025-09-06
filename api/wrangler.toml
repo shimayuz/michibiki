@@ -1,0 +1,99 @@
+# Cloudflare Workers configuration for MICHIBIKI API
+name = "michibiki-api"
+main = "dist/index.js"
+compatibility_date = "2024-01-01"
+node_compat = true
+
+# Build configuration
+[build]
+command = "npm run build"
+
+# Development configuration
+[dev]
+port = 8787
+local_protocol = "http"
+upstream_protocol = "https"
+
+# Durable Objects configuration
+[[durable_objects.bindings]]
+name = "USER_SESSIONS"
+class_name = "UserSessionDurableObject"
+script_name = "michibiki-api"
+
+[[durable_objects.bindings]]
+name = "CHAT_ROOMS"
+class_name = "ChatRoomDurableObject"
+script_name = "michibiki-api"
+
+[[durable_objects.bindings]]
+name = "RATE_LIMITER"
+class_name = "RateLimiterDurableObject"
+script_name = "michibiki-api"
+
+# Export Durable Object classes
+[[migrations]]
+tag = "v1"
+new_classes = ["UserSessionDurableObject", "ChatRoomDurableObject", "RateLimiterDurableObject"]
+
+# R2 bucket bindings for file storage
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "michibiki-media"
+preview_bucket_name = "michibiki-media-preview"
+
+[[r2_buckets]]
+binding = "ASSETS_BUCKET"
+bucket_name = "michibiki-assets"
+preview_bucket_name = "michibiki-assets-preview"
+
+# D1 database bindings
+[[d1_databases]]
+binding = "DB"
+database_name = "michibiki-db"
+database_id = "your-d1-database-id-here"
+
+# Analytics Engine binding
+[[analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "michibiki_analytics"
+
+# KV namespaces for caching
+[[kv_namespaces]]
+binding = "CACHE"
+id = "your-kv-namespace-id-here"
+preview_id = "your-kv-preview-namespace-id-here"
+
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "your-sessions-kv-namespace-id-here"
+preview_id = "your-sessions-kv-preview-namespace-id-here"
+
+# Environment variables
+[vars]
+ENVIRONMENT = "development"
+LOG_LEVEL = "debug"
+API_VERSION = "v1"
+CORS_ORIGIN = "*"
+JWT_ALGORITHM = "HS256"
+RATE_LIMIT_REQUESTS = "100"
+RATE_LIMIT_WINDOW = "900"
+MAX_FILE_SIZE = "10485760"
+SUPPORTED_FILE_TYPES = "image/jpeg,image/png,image/webp,audio/mpeg,audio/wav"
+
+# Production environment
+[env.production]
+name = "michibiki-api-prod"
+vars = { ENVIRONMENT = "production", LOG_LEVEL = "info", CORS_ORIGIN = "https://michibiki.app" }
+
+# Staging environment  
+[env.staging]
+name = "michibiki-api-staging"
+vars = { ENVIRONMENT = "staging", LOG_LEVEL = "debug", CORS_ORIGIN = "https://staging.michibiki.app" }
+
+# Secrets (these need to be set via wrangler secret put)
+# Run these commands to set secrets:
+# wrangler secret put JWT_SECRET
+# wrangler secret put OPENAI_API_KEY
+# wrangler secret put ANTHROPIC_API_KEY
+# wrangler secret put DATABASE_URL
+# wrangler secret put ENCRYPTION_KEY

@@ -1,0 +1,971 @@
+openapi: 3.0.3
+info:
+  title: MICHIBIKI Healthcare API
+  description: API for healthcare follow-up automation system
+  version: 1.0.0
+  contact:
+    name: MICHIBIKI Team
+    email: support@michibiki.health
+
+servers:
+  - url: https://api.michibiki.health/v1
+    description: Production API
+  - url: https://staging-api.michibiki.health/v1
+    description: Staging API
+
+security:
+  - bearerAuth: []
+
+paths:
+  /capture/analyze:
+    post:
+      summary: Analyze health checkup with Vision-first verification
+      operationId: analyzeCapture
+      tags:
+        - Document Capture
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PDF or image file of health checkup
+                fileId:
+                  type: string
+                  description: Claude Files API file_id for large/repeated PDFs
+      responses:
+        '200':
+          description: Analysis complete
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureAnalysisResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+
+  /capture/confirm:
+    post:
+      summary: Confirm and finalize extracted values
+      operationId: confirmCapture
+      tags:
+        - Document Capture
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaptureConfirmRequest'
+      responses:
+        '200':
+          description: Values confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureConfirmResponse'
+
+  /capture/sample-schema:
+    get:
+      summary: Get extraction schema for validation
+      operationId: getCaptureSchema
+      tags:
+        - Document Capture
+      responses:
+        '200':
+          description: JSON Schema for extraction
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /checkup/parse:
+    post:
+      summary: Upload and parse health checkup PDF
+      operationId: parseCheckupResult
+      tags:
+        - Health Checkup
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+                - checkupDate
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PDF file of health checkup results
+                checkupDate:
+                  type: string
+                  format: date
+                  description: Date of the health checkup
+      responses:
+        '200':
+          description: Successfully parsed checkup results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckupParseResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+
+  /checkup/{checkupId}/summary:
+    get:
+      summary: Get AI-generated summary of checkup results
+      operationId: getCheckupSummary
+      tags:
+        - Health Checkup
+      parameters:
+        - name: checkupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Summary generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckupSummary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /facilities/search:
+    get:
+      summary: Search for nearby medical facilities
+      operationId: searchFacilities
+      tags:
+        - Facilities
+      parameters:
+        - name: latitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: longitude
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: radius
+          in: query
+          schema:
+            type: integer
+            default: 5000
+            description: Search radius in meters
+        - name: specialization
+          in: query
+          schema:
+            type: string
+            description: Medical specialization filter
+        - name: availableNow
+          in: query
+          schema:
+            type: boolean
+            default: true
+            description: Filter for currently available facilities
+      responses:
+        '200':
+          description: Facilities found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FacilitySearchResponse'
+
+  /appointments/book:
+    post:
+      summary: Initiate autopilot appointment booking
+      operationId: bookAppointment
+      tags:
+        - Appointments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentBookingRequest'
+      responses:
+        '201':
+          description: Appointment booking initiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentBookingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /appointments/{appointmentId}:
+    get:
+      summary: Get appointment details
+      operationId: getAppointment
+      tags:
+        - Appointments
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Appointment details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      summary: Update appointment status
+      operationId: updateAppointment
+      tags:
+        - Appointments
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentUpdateRequest'
+      responses:
+        '200':
+          description: Appointment updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+
+  /questionnaires/generate:
+    post:
+      summary: Generate pre-filled questionnaire
+      operationId: generateQuestionnaire
+      tags:
+        - Questionnaires
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionnaireGenerateRequest'
+      responses:
+        '201':
+          description: Questionnaire generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Questionnaire'
+
+  /questionnaires/{questionnaireId}/submit:
+    post:
+      summary: Submit completed questionnaire
+      operationId: submitQuestionnaire
+      tags:
+        - Questionnaires
+      parameters:
+        - name: questionnaireId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionnaireSubmission'
+      responses:
+        '200':
+          description: Questionnaire submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionnaireSubmissionResponse'
+
+  /reminders/schedule:
+    post:
+      summary: Schedule appointment reminders
+      operationId: scheduleReminders
+      tags:
+        - Reminders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReminderScheduleRequest'
+      responses:
+        '201':
+          description: Reminders scheduled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderScheduleResponse'
+
+  /reminders/{reminderId}/acknowledge:
+    post:
+      summary: Acknowledge reminder receipt
+      operationId: acknowledgeReminder
+      tags:
+        - Reminders
+      parameters:
+        - name: reminderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Reminder acknowledged
+
+  /workplace/notify:
+    post:
+      summary: Generate workplace absence notification
+      operationId: generateWorkplaceNotification
+      tags:
+        - Workplace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkplaceNotificationRequest'
+      responses:
+        '201':
+          description: Notification generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkplaceNotificationResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    CaptureAnalysisResponse:
+      type: object
+      required:
+        - visionExtraction
+        - ocrExtraction
+        - reconciliation
+      properties:
+        visionExtraction:
+          $ref: '#/components/schemas/ExtractionResult'
+        ocrExtraction:
+          $ref: '#/components/schemas/ExtractionResult'
+        reconciliation:
+          type: object
+          required:
+            - status
+            - differences
+            - recommendations
+          properties:
+            status:
+              type: string
+              enum: [ok, needs_review]
+            differences:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  visionValue:
+                    type: string
+                  ocrValue:
+                    type: string
+                  confidence:
+                    type: number
+            recommendations:
+              type: array
+              items:
+                type: string
+
+    ExtractionResult:
+      type: object
+      required:
+        - patient
+        - exams
+      properties:
+        patient:
+          type: object
+          properties:
+            sex:
+              type: string
+              enum: [male, female, null]
+            birthdate:
+              type: string
+              format: date
+              nullable: true
+        exams:
+          type: array
+          items:
+            type: object
+            required:
+              - name
+              - items
+            properties:
+              name:
+                type: string
+                enum: [FOBT, CBC, Chemistry, Other]
+              items:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - analyte
+                    - value
+                  properties:
+                    analyte:
+                      type: string
+                    value:
+                      type: string
+                    unit:
+                      type: string
+                    flag:
+                      type: string
+                      enum: [H, L, N, null]
+                    refRange:
+                      type: string
+                      nullable: true
+                    collectedAt:
+                      type: string
+                      format: date
+                      nullable: true
+                    page:
+                      type: integer
+                    sourceHint:
+                      type: string
+
+    CaptureConfirmRequest:
+      type: object
+      required:
+        - analysisId
+        - confirmedValues
+      properties:
+        analysisId:
+          type: string
+          format: uuid
+        confirmedValues:
+          $ref: '#/components/schemas/ExtractionResult'
+        userOverrides:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              newValue:
+                type: string
+              reason:
+                type: string
+
+    CaptureConfirmResponse:
+      type: object
+      required:
+        - checkupId
+        - status
+        - decisionSupport
+      properties:
+        checkupId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [confirmed, requires_followup]
+        decisionSupport:
+          type: object
+          properties:
+            primaryRecommendation:
+              type: string
+            urgency:
+              type: string
+              enum: [immediate, within_14_days, routine]
+            missingTests:
+              type: array
+              items:
+                type: string
+            summary:
+              type: string
+              maxLength: 120
+
+    CheckupParseResponse:
+      type: object
+      required:
+        - checkupId
+        - status
+        - indicators
+      properties:
+        checkupId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [processing, processed, error]
+        ocrConfidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        indicators:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthIndicator'
+        requiresFollowUp:
+          type: boolean
+        followUpUrgency:
+          type: string
+          enum: [immediate, soon, routine]
+
+    CheckupSummary:
+      type: object
+      required:
+        - summary
+        - generatedAt
+      properties:
+        summary:
+          type: string
+          maxLength: 120
+          description: AI-generated summary in Japanese
+        generatedAt:
+          type: string
+          format: date-time
+        suggestedActions:
+          type: array
+          items:
+            type: string
+
+    HealthIndicator:
+      type: object
+      required:
+        - category
+        - name
+        - value
+        - unit
+        - isAbnormal
+      properties:
+        category:
+          type: string
+          enum: [blood_pressure, glucose, cholesterol, liver, kidney, other]
+        name:
+          type: string
+        value:
+          type: string
+        unit:
+          type: string
+        normalRange:
+          type: string
+        isAbnormal:
+          type: boolean
+        severity:
+          type: string
+          enum: [normal, mild, moderate, severe]
+
+    FacilitySearchResponse:
+      type: object
+      required:
+        - facilities
+        - count
+      properties:
+        facilities:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/MedicalFacility'
+        count:
+          type: integer
+
+    MedicalFacility:
+      type: object
+      required:
+        - id
+        - name
+        - distance
+        - available
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        type:
+          type: string
+          enum: [hospital, clinic, specialist]
+        distance:
+          type: number
+          description: Distance in meters
+        available:
+          type: boolean
+        nextAvailableSlot:
+          type: string
+          format: date-time
+        address:
+          $ref: '#/components/schemas/Address'
+        specializations:
+          type: array
+          items:
+            type: string
+
+    Address:
+      type: object
+      required:
+        - postalCode
+        - prefecture
+        - city
+        - street
+      properties:
+        postalCode:
+          type: string
+        prefecture:
+          type: string
+        city:
+          type: string
+        street:
+          type: string
+        building:
+          type: string
+
+    AppointmentBookingRequest:
+      type: object
+      required:
+        - checkupId
+        - facilityIds
+        - preferredDates
+      properties:
+        checkupId:
+          type: string
+          format: uuid
+        facilityIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          minItems: 1
+          maxItems: 3
+          description: Ordered list of facility preferences
+        preferredDates:
+          type: array
+          items:
+            type: string
+            format: date
+        timePreference:
+          type: string
+          enum: [morning, afternoon, evening, any]
+        autopilot:
+          type: boolean
+          default: true
+
+    AppointmentBookingResponse:
+      type: object
+      required:
+        - appointmentId
+        - status
+      properties:
+        appointmentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, confirmed, failed]
+        facilityId:
+          type: string
+          format: uuid
+        scheduledDate:
+          type: string
+          format: date
+        scheduledTime:
+          type: string
+          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+        confirmationCode:
+          type: string
+        qrCode:
+          type: string
+          description: Base64 encoded QR code image
+
+    Appointment:
+      type: object
+      required:
+        - id
+        - userId
+        - facilityId
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        facilityId:
+          type: string
+          format: uuid
+        scheduledDate:
+          type: string
+          format: date
+        scheduledTime:
+          type: string
+        status:
+          type: string
+          enum: [pending, confirmed, cancelled, completed, no_show]
+        requirements:
+          $ref: '#/components/schemas/AppointmentRequirements'
+
+    AppointmentRequirements:
+      type: object
+      properties:
+        fasting:
+          type: boolean
+        bringDocuments:
+          type: array
+          items:
+            type: string
+        otherInstructions:
+          type: string
+
+    AppointmentUpdateRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [cancelled, completed, no_show]
+        cancellationReason:
+          type: string
+
+    QuestionnaireGenerateRequest:
+      type: object
+      required:
+        - appointmentId
+        - checkupId
+      properties:
+        appointmentId:
+          type: string
+          format: uuid
+        checkupId:
+          type: string
+          format: uuid
+
+    Questionnaire:
+      type: object
+      required:
+        - id
+        - appointmentId
+        - questions
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        appointmentId:
+          type: string
+          format: uuid
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Question'
+        status:
+          type: string
+          enum: [draft, completed, submitted]
+
+    Question:
+      type: object
+      required:
+        - id
+        - text
+        - type
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+        type:
+          type: string
+          enum: [text, number, boolean, date, choice]
+        answer:
+          type: string
+        isAutoFilled:
+          type: boolean
+        required:
+          type: boolean
+
+    QuestionnaireSubmission:
+      type: object
+      required:
+        - answers
+        - signature
+      properties:
+        answers:
+          type: array
+          items:
+            type: object
+            properties:
+              questionId:
+                type: string
+              answer:
+                type: string
+        signature:
+          type: string
+          format: byte
+          description: Base64 encoded signature image
+
+    QuestionnaireSubmissionResponse:
+      type: object
+      required:
+        - status
+        - submittedAt
+      properties:
+        status:
+          type: string
+          enum: [submitted, failed]
+        submittedAt:
+          type: string
+          format: date-time
+        pdfUrl:
+          type: string
+          format: uri
+
+    ReminderScheduleRequest:
+      type: object
+      required:
+        - appointmentId
+        - reminderTypes
+      properties:
+        appointmentId:
+          type: string
+          format: uuid
+        reminderTypes:
+          type: array
+          items:
+            type: string
+            enum: [48h, 7d, 30d]
+
+    ReminderScheduleResponse:
+      type: object
+      required:
+        - reminders
+      properties:
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              type:
+                type: string
+              scheduledFor:
+                type: string
+                format: date-time
+
+    WorkplaceNotificationRequest:
+      type: object
+      required:
+        - appointmentId
+        - recipientEmail
+      properties:
+        appointmentId:
+          type: string
+          format: uuid
+        recipientEmail:
+          type: string
+          format: email
+        includeCalendarFile:
+          type: boolean
+          default: true
+
+    WorkplaceNotificationResponse:
+      type: object
+      required:
+        - notificationId
+        - status
+      properties:
+        notificationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [sent, failed]
+        icsFileUrl:
+          type: string
+          format: uri
+
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    
+    Conflict:
+      description: Resource conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    
+    PayloadTooLarge:
+      description: Payload too large
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
